@@ -68,6 +68,49 @@ class LinkedInScraper:
             logging.error(f"Error during login navigation: {e}")
             raise e
 
+    def random_sleep(self, min_seconds=5, max_seconds=15):
+        """Sleeps for a random amount of time to mimic human behavior."""
+        import random
+        sleep_time = random.uniform(min_seconds, max_seconds)
+        logging.info(f"Sleeping for {sleep_time:.2f} seconds...")
+        time.sleep(sleep_time)
+
+    def harvest_links_from_search(self):
+        """Extracts profile URLs from the current search results page."""
+        if not self.driver:
+            raise Exception("Driver not started")
+        
+        logging.info("Harvesting links from search page...")
+        links = set()
+        
+        try:
+            # Scroll down to load all results
+            self.driver.execute_script("window.scrollTo(0, document.body.scrollHeight);")
+            time.sleep(3)
+            
+            # Use a broad XPath to find ANY link containing '/in/'
+            # This is much more robust than relying on specific container classes
+            anchors = self.driver.find_elements(By.XPATH, "//a[contains(@href, '/in/')]")
+            
+            for a in anchors:
+                href = a.get_attribute('href')
+                if href:
+                    # Clean URL (remove query params)
+                    clean_url = href.split("?")[0]
+                    
+                    # Basic validation to ensure it's a profile
+                    # Profile URLs: https://www.linkedin.com/in/username-123/
+                    # We filter out short ones or unrelated ones if needed
+                    if clean_url.count('/') >= 4 and "linkedin.com/in/" in clean_url:
+                        links.add(clean_url)
+            
+            logging.info(f"Harvested {len(links)} unique links.")
+            return list(links)
+        except Exception as e:
+            logging.error(f"Error harvesting links: {e}")
+            logging.error(traceback.format_exc())
+            return []
+
     def scrape_profile(self, profile_url):
         """Scrapes email from a LinkedIn profile."""
         if not self.driver:
@@ -102,7 +145,7 @@ class LinkedInScraper:
             
             # 2. Contact info modal
             try:
-                print("[*] Attempting to open 'Contact info' modal...")
+                # print("[*] Attempting to open 'Contact info' modal...") # Reduce console spam
                 contact_info_btn = WebDriverWait(self.driver, 5).until(
                     EC.element_to_be_clickable((By.ID, "top-card-text-details-contact-info")) 
                 )
@@ -120,7 +163,7 @@ class LinkedInScraper:
                 close_btn = modal.find_element(By.CSS_SELECTOR, "button[aria-label='Dismiss']")
                 close_btn.click()
             except Exception as e:
-                logging.warning(f"Contact info issue: {e}")
+                pass # Contact info not found is common
             
             return emails
         except Exception as e:

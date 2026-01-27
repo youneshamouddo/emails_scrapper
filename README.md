@@ -1,69 +1,47 @@
-# Email Scraper Tool 📧
+# LinkedIn Email Scraper 📧
 
-A Python-based tool that scrapes websites to collect email addresses. Given a starting URL, this tool will recursively follow links found on the page and extract email addresses from all visited pages.
+A powerful, user-friendly tool to extract email addresses from LinkedIn profiles using **Selenium** automation.
 
-Built with:
-<br>
-<br>
-![Python](https://img.shields.io/badge/python-3670A0?style=for-the-badge&logo=python&logoColor=ffdd54) 
-<br>
-<br>
+## Features
+-   **Desktop GUI**: Clean, easy-to-use interface built with Tkinter.
+-   **Deep Scraping**: Clicks "Contact Info" to find hidden emails.
+-   **Anti-Bot Handling**: Uses a real web browser (Edge) to handle login and dynamic content.
+-   **Smart Filtering**: Automatically ignores image files and irrelevant data.
 
-## Features ✨
-- **Recursive scraping**: Follows links on the web pages to visit multiple pages for a thorough search.
-- **Email extraction**: Uses regular expressions to find and collect email addresses.
-- **Easy to use**: Just enter a URL, and the tool will start scraping.
+## Installation
 
-## Requirements 🛠️
-- `python 3.x`
-- `requests` – For making HTTP requests.
-- `beautifulsoup4` – For parsing and navigating HTML.
-- `lxml` – An XML/HTML parser for BeautifulSoup.
+1.  **Clone/Download** this repository.
+2.  **Install Python Dependencies**:
+    ```bash
+    pip install -r requirements.txt
+    ```
 
-## Installation Guide 📝
+## Driver Setup (Required)
 
-### 1. Clone the repository:
+This tool uses Microsoft Edge. You must download the driver manually if your network blocks automatic downloads.
+
+1.  **Check Edge Version**: Open Edge -> Settings -> About Microsoft Edge (e.g., `144.0.xxxx.xx`).
+2.  **Download Driver**: Visit [Microsoft Edge WebDriver](https://developer.microsoft.com/en-us/microsoft-edge/tools/webdriver/).
+3.  **Select Version**: Download the **x64** driver matching your Edge version.
+4.  **Place File**: Unzip `msedgedriver.exe` and place it **inside this project folder**.
+
+## Usage
+
+### Option 1: GUI Mode (Recommended)
+Run the application window:
 ```bash
-git clone https://github.com/AdrianTomin/email-scraper.git
-cd email-scraper
+python scraper_gui.py
 ```
+1.  Click **"Launch Browser"**.
+2.  **Log in to LinkedIn** manually in the Edge window that opens.
+3.  Paste a profile URL (e.g., `https://www.linkedin.com/in/someone`) and click **"Scrape Email"**.
 
-### 2. Set up a virtual environment (optional but recommended):
-```bash
-python -m venv venv
-source venv/bin/activate  
-```
-> On Windows: venv\Scripts\activate
-
-### 3. Install dependencies:
-The required libraries are listed in requirements.txt. You can install them using pip:
-```bash
-pip install -r requirements.txt
-```
-If you don't have the requirements.txt file yet, you can generate it as follows:
-```bash
-pip freeze > requirements.txt
-```
-
-### 4. Run the tool:
-After installing the dependencies, you can run the tool by executing the following command:
-
+### Option 2: Command Line
 ```bash
 python email_scraper.py
 ```
+Follow the on-screen prompts to log in and enter URLs.
 
-## Example Output 🖥️
-```
-[+] Enter url to scan: https://example.com
-[1] Processing https://example.com
-[2] Processing https://example.com/contact
-Found emails:
-info@example.com
-support@example.com
-```
-
-## Badges
-[![MIT License](https://img.shields.io/badge/License-MIT-green.svg)](https://choosealicense.com/licenses/mit/)
-
-## Authors
-- [@AdrianTomin](https://www.github.com/AdrianTomin)
+## Troubleshooting
+-   **"msedgedriver.exe not found"**: Ensure the driver file is in the same folder as the script.
+-   **Auth Error**: Make sure you have logged in securely in the browser window before starting the scrape.
