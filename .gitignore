@@ -1,12 +1,8 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
 
-# PyCharm
-venv/
-.idea/
+__pycache__
 
-# Local Scraper Files
+
 scraper_debug.log
 msedgedriver.exe
+
+results_*.csv
