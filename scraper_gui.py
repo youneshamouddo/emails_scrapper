@@ -4,6 +4,7 @@ import threading
 import csv
 import datetime
 import os
+import time
 from email_scraper import LinkedInScraper
 
 class ScraperGUI:
@@ -64,8 +65,17 @@ class ScraperGUI:
         self.btn_clear = ttk.Button(btn_container, text="Clear Queue", command=self.clear_queue)
         self.btn_clear.pack(fill="x", pady=2)
 
+        # --- Middle Section 2: Quick Tools (Google Dork) ---
+        tools_frame = ttk.LabelFrame(root, text="3. Quick Tools (Google Dork)", padding=10)
+        tools_frame.pack(fill="x", padx=10, pady=5)
+        
+        ttk.Label(tools_frame, text="Use for Google Search Results (site:linkedin.com ...):").pack(side="left")
+        self.btn_dork_batch = ttk.Button(tools_frame, text="Start Dork Batch", command=self.start_dork_batch)
+        self.btn_dork_batch.pack(side="right", padx=5)
+        self.btn_dork_batch["state"] = "disabled"
+
         # --- Bottom Section: Logs ---
-        result_frame = ttk.LabelFrame(root, text="3. Logs & Results", padding=10)
+        result_frame = ttk.LabelFrame(root, text="4. Logs & Results", padding=10)
         result_frame.pack(fill="both", expand=True, padx=10, pady=5)
         
         self.txt_logs = scrolledtext.ScrolledText(result_frame, height=8, state='disabled')
@@ -100,6 +110,7 @@ class ScraperGUI:
         self.is_browser_open = True
         self.lbl_status.config(text="Status: Ready (Please Log In)", foreground="green")
         self.btn_harvest["state"] = "normal"
+        self.btn_dork_batch["state"] = "normal"
         self.btn_launch["state"] = "disabled"
         self.log("[!] Browser Launched.")
         self.log("[!] IMPORTANT: Log in manually. Then perform a search.")
@@ -107,6 +118,88 @@ class ScraperGUI:
     def _reset_launch_btn(self):
         self.btn_launch["state"] = "normal"
         self.lbl_status.config(text="Status: Error launching", foreground="red")
+
+    def start_dork_batch(self):
+        self.log("[*] Starting Dork Batch Mode...")
+        self.is_batch_running = True
+        self.btn_dork_batch["state"] = "disabled"
+        
+        thread = threading.Thread(target=self._dork_batch_loop)
+        thread.daemon = True
+        thread.start()
+
+    def _dork_batch_loop(self):
+        # Create CSV file with timestamp
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        csv_filename = f"dork_results_{timestamp}.csv"
+        
+        self.log(f"[*] Saving results to: {csv_filename}")
+        
+        with open(csv_filename, 'w', newline='', encoding='utf-8') as f:
+            writer = csv.writer(f)
+            writer.writerow(["Email"])
+
+            page_num = 1
+            while self.is_batch_running:
+                self.root.after(0, lambda p=page_num: self.lbl_status.config(text=f"Status: Scraping Page {p}..."))
+                
+                # 1. Scrape Current Page
+                try:
+                    emails = self.scraper.scrape_emails_from_current_page()
+                    
+                    if emails:
+                        for email in emails:
+                            writer.writerow([email])
+                            self.root.after(0, lambda e=email: self.log(f"[+] {e}"))
+                    else:
+                        self.root.after(0, lambda: self.log(f"[-] No emails on Page {page_num}"))
+                        
+                    f.flush()
+                except Exception as e:
+                    self.root.after(0, lambda e=e: self.log(f"[!] Scrape Error: {e}"))
+
+                # 2. Go to Next Page
+                self.root.after(0, lambda: self.log("[*] Trying to go to Next Page..."))
+                if not self.scraper.go_to_next_page():
+                    # NEXT PAGE FAILED -> Ask User (Manual Captcha)
+                    self.root.after(0, lambda: self.log("[!] 'Next' button not found or clicked."))
+                    
+                    # We need to pause and ask user. 
+                    # Since we are in a thread, we use a shared variable to wait for UI response.
+                    user_response = [None]
+                    
+                    def ask_to_continue():
+                        res = messagebox.askyesno(
+                            "Batch Paused", 
+                            "Could not find 'Next' button (End of results or Captcha?).\n\n1. Please solve Captcha or resize window manually.\n2. Click YES to Try Scrape Again/Continue.\n3. Click NO to Stop.",
+                            parent=self.root
+                        )
+                        user_response[0] = res
+
+                    self.root.after(0, ask_to_continue)
+                    
+                    # Wait for user input
+                    while user_response[0] is None:
+                        time.sleep(1)
+                        if not self.is_batch_running: break
+                    
+                    if user_response[0] is False:
+                        break # User said STOP
+                    
+                    # User said YES -> Loop continues (tries to scrape next page loaded manually)
+                    self.root.after(0, lambda: self.log("[*] Resuming Batch..."))
+
+                # 3. Random Sleep (Safety)
+                if self.is_batch_running:
+                    self.root.after(0, lambda: self.log("[*] Sleeping for safety..."))
+                    self.scraper.random_sleep(min_seconds=5, max_seconds=10)
+                    page_num += 1
+
+        self.is_batch_running = False
+        self.root.after(0, lambda: self.log(f"[!] Dork Batch Finished. Saved to {csv_filename}"))
+        self.root.after(0, lambda: self.lbl_status.config(text="Status: Batch Done", foreground="blue"))
+        self.root.after(0, lambda: self.message_box_finished(csv_filename))
+        self.root.after(0, lambda: self.btn_dork_batch.config(state="normal"))
 
     def harvest_from_search(self):
         """Pulls links from the open search page."""

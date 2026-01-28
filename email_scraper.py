@@ -13,7 +13,7 @@ from bs4 import BeautifulSoup
 # Setup logging
 logging.basicConfig(
     filename='scraper_debug.log',
-    level=logging.DEBUG,
+    level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s'
 )
 
@@ -111,6 +111,89 @@ class LinkedInScraper:
             logging.error(traceback.format_exc())
             return []
 
+    def _filter_emails(self, raw_emails):
+        """Helper to filter out images (e.g. name@2x.png)"""
+        valid_emails = set()
+        invalid_exts = ('.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp')
+        for email in raw_emails:
+            if not email.lower().endswith(invalid_exts):
+                valid_emails.add(email)
+        return valid_emails
+
+    def scrape_emails_from_current_page(self):
+        """Scrapes all visible emails from the current open page."""
+        if not self.driver:
+            raise Exception("Driver not started")
+        
+        # Robustness: Check if window is still open
+        try:
+            _ = self.driver.current_url
+        except:
+            # Window might be closed or focus lost. Try switching to the last active tab.
+            try:
+                if self.driver.window_handles:
+                    self.driver.switch_to.window(self.driver.window_handles[-1])
+            except Exception as e:
+                logging.error(f"Could not switch to active window: {e}")
+                raise Exception("Browser window seems closed or disconnected.")
+
+        logging.info("Scraping current page for emails...")
+        try:
+            page_source = self.driver.page_source
+        except Exception as e:
+            logging.error(f"Error getting page source: {e}")
+            raise Exception("Could not read page source. Try refreshing the page.")
+
+        raw_emails = re.findall(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', page_source)
+        
+        valid_emails = self._filter_emails(raw_emails)
+        
+        # Filter out the Search Query itself (e.g. if user searches 'site:linkedin.com "email@gmail.com"')
+        try:
+            search_input = self.driver.find_element(By.NAME, "q") # Works for Google & Bing
+            search_value = search_input.get_attribute("value")
+            if search_value:
+                # Remove any email found in the search query from the results
+                # We do a loose check: if the email string matches/is contained in the query
+                for email in list(valid_emails):
+                    if email.lower() in search_value.lower():
+                        logging.info(f"Ignoring email (found in search query): {email}")
+                        valid_emails.remove(email)
+        except:
+            pass # Search input not found or other issue, ignore
+            
+        logging.info(f"Found {len(valid_emails)} emails on current page.")
+        return valid_emails
+
+    def go_to_next_page(self):
+        """Attempts to find and click the 'Next' button (Google/Bing)."""
+        if not self.driver:
+            return False
+            
+        try:
+            # Google "Next" (id=pnnext)
+            next_btns = self.driver.find_elements(By.ID, "pnnext")
+            
+            # Bing "Next" (class=sb_pagN)
+            if not next_btns:
+                next_btns = self.driver.find_elements(By.CLASS_NAME, "sb_pagN")
+            
+            # Fallback: Link text "Next" or "Suivant" (for localized Google)
+            if not next_btns:
+                 next_btns = self.driver.find_elements(By.XPATH, "//a[contains(text(), 'Next') or contains(text(), 'Suivant')]")
+
+            if next_btns:
+                logging.info("Found Next button. Clicking...")
+                next_btns[0].click()
+                time.sleep(3) # Wait for page load
+                return True
+            
+            logging.info("Next button not found.")
+            return False
+        except Exception as e:
+            logging.error(f"Error clicking Next: {e}")
+            return False
+
     def scrape_profile(self, profile_url):
         """Scrapes email from a LinkedIn profile."""
         if not self.driver:
@@ -127,21 +210,12 @@ class LinkedInScraper:
                 logging.warning("Redirected to authwall/login")
                 return None # Signal need to check login
 
-            # Helper to filter out images (e.g. name@2x.png)
-            def filter_emails(raw_emails):
-                valid_emails = set()
-                invalid_exts = ('.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp')
-                for email in raw_emails:
-                    if not email.lower().endswith(invalid_exts):
-                        valid_emails.add(email)
-                return valid_emails
-
             emails = set()
             
             # 1. Page text
             page_source = self.driver.page_source
             raw_page_emails = re.findall(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', page_source)
-            emails.update(filter_emails(raw_page_emails))
+            emails.update(self._filter_emails(raw_page_emails))
             
             # 2. Contact info modal
             try:
@@ -157,7 +231,7 @@ class LinkedInScraper:
                 
                 raw_modal_emails = re.findall(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', modal_html)
                 if raw_modal_emails:
-                    filtered_modal = filter_emails(raw_modal_emails)
+                    filtered_modal = self._filter_emails(raw_modal_emails)
                     emails.update(filtered_modal)
                     
                 close_btn = modal.find_element(By.CSS_SELECTOR, "button[aria-label='Dismiss']")
